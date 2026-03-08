@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARC Raider Tracker - Interactive Maps, Routes, Items & Crafting</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+--bg:#0a0e17;--bg2:#111827;--bg3:#1a2235;--accent:#f59e0b;--accent2:#ef4444;
+--accent3:#3b82f6;--accent4:#10b981;--text:#e5e7eb;--text2:#9ca3af;--border:#2d3748;
+}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden}
+h1,h2,h3{font-weight:700}
+
+/* NAV */
+.nav{position:sticky;top:0;z-index:100;background:rgba(10,14,23,.95);backdrop-filter:blur(12px);
+border-bottom:1px solid var(--border);padding:0 24px;display:flex;align-items:center;height:60px;gap:8px}
+.nav .logo{font-size:22px;font-weight:900;color:var(--accent);letter-spacing:1px;margin-right:24px;white-space:nowrap}
+.nav .logo span{color:var(--accent2)}
+.tab-btn{padding:8px 18px;border:none;background:none;color:var(--text2);cursor:pointer;font-size:14px;
+font-weight:600;border-radius:8px;transition:.2s}
+.tab-btn:hover{background:var(--bg3);color:var(--text)}
+.tab-btn.active{background:var(--accent);color:#000}
+
+/* PANELS */
+.panel{display:none;padding:24px;max-width:1400px;margin:0 auto}
+.panel.active{display:block}
+
+/* MAP SECTION */
+.map-selector{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+.map-btn{padding:10px 20px;border:2px solid var(--border);background:var(--bg2);color:var(--text);
+cursor:pointer;border-radius:10px;font-weight:600;font-size:14px;transition:.2s}
+.map-btn:hover{border-color:var(--accent);color:var(--accent)}
+.map-btn.active{border-color:var(--accent);background:var(--accent);color:#000}
+
+.map-container{display:grid;grid-template-columns:1fr 380px;gap:20px}
+@media(max-width:900px){.map-container{grid-template-columns:1fr}.map-sidebar{max-height:400px;overflow-y:auto}}
+
+.map-canvas-wrap{position:relative;background:var(--bg2);border-radius:16px;border:1px solid var(--border);
+overflow:hidden;aspect-ratio:4/3;min-height:400px}
+.map-canvas{width:100%;height:100%;cursor:grab}
+.map-canvas:active{cursor:grabbing}
+
+.map-sidebar{background:var(--bg2);border-radius:16px;border:1px solid var(--border);padding:20px;overflow-y:auto;max-height:75vh}
+.map-sidebar h3{color:var(--accent);margin-bottom:12px;font-size:16px}
+
+.poi-list{list-style:none}
+.poi-list li{padding:10px 12px;border-radius:8px;margin-bottom:6px;cursor:pointer;transition:.15s;
+border:1px solid transparent;font-size:13px;display:flex;align-items:center;gap:8px}
+.poi-list li:hover{background:var(--bg3);border-color:var(--border)}
+.poi-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+.route-card{background:var(--bg3);border-radius:12px;padding:16px;margin-bottom:12px;border-left:3px solid var(--accent)}
+.route-card h4{color:var(--accent);margin-bottom:6px;font-size:14px}
+.route-card p{font-size:12px;color:var(--text2);line-height:1.5}
+.route-card .steps{margin-top:8px}
+.route-card .steps li{font-size:12px;color:var(--text);padding:3px 0;list-style:decimal inside}
+
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.legend-item{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2)}
+.legend-dot{width:10px;height:10px;border-radius:50%}
+
+/* FILTER TOGGLES */
+.filter-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.filter-toggle{padding:5px 12px;border-radius:20px;border:1px solid var(--border);background:var(--bg3);
+color:var(--text2);font-size:12px;cursor:pointer;transition:.15s;display:flex;align-items:center;gap:4px}
+.filter-toggle.on{border-color:var(--accent);color:var(--accent)}
+.filter-toggle .fdot{width:8px;height:8px;border-radius:50%}
+
+/* TRACKER TABLES */
+.tracker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:20px;transition:.2s}
+.card:hover{border-color:var(--accent)}
+.card h3{font-size:15px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.card .badge{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600}
+.badge-common{background:#374151;color:#9ca3af}
+.badge-uncommon{background:#065f46;color:#34d399}
+.badge-rare{background:#1e3a5f;color:#60a5fa}
+.badge-epic{background:#4c1d95;color:#a78bfa}
+.badge-legendary{background:#78350f;color:#fbbf24}
+
+.item-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;
+border-bottom:1px solid var(--border);font-size:13px}
+.item-row:last-child{border:none}
+.item-row .loc{color:var(--text2);font-size:11px}
+
+.search-box{width:100%;padding:12px 16px;border-radius:10px;border:1px solid var(--border);
+background:var(--bg3);color:var(--text);font-size:14px;margin-bottom:20px;outline:none}
+.search-box:focus{border-color:var(--accent)}
+.search-box::placeholder{color:var(--text2)}
+
+/* CRAFTING */
+.craft-tree{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.craft-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:18px}
+.craft-card h4{color:var(--accent);margin-bottom:10px;font-size:14px}
+.mat-list{list-style:none}
+.mat-list li{padding:4px 0;font-size:13px;display:flex;justify-content:space-between}
+.mat-list li span:last-child{color:var(--accent);font-weight:600}
+.craft-card .station{font-size:11px;color:var(--text2);margin-bottom:8px}
+
+/* TRADER */
+.trader-tabs{display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap}
+.trader-btn{padding:8px 16px;border:2px solid var(--border);background:var(--bg2);color:var(--text);
+border-radius:10px;cursor:pointer;font-weight:600;font-size:13px;transition:.2s}
+.trader-btn:hover{border-color:var(--accent3)}
+.trader-btn.active{border-color:var(--accent3);background:var(--accent3);color:#fff}
+
+.trader-info{background:var(--bg2);border-radius:14px;border:1px solid var(--border);padding:20px;margin-bottom:20px}
+.trader-info h3{color:var(--accent3);margin-bottom:6px}
+.trader-info p{font-size:13px;color:var(--text2);line-height:1.5}
+
+.trader-table{width:100%;border-collapse:collapse;font-size:13px}
+.trader-table th{text-align:left;padding:10px 12px;background:var(--bg3);color:var(--accent);
+border-bottom:2px solid var(--border);position:sticky;top:0}
+.trader-table td{padding:10px 12px;border-bottom:1px solid var(--border)}
+.trader-table tr:hover td{background:var(--bg3)}
+
+/* CHECKLIST */
+.checklist-item{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;transition:.15s}
+.checklist-item:hover{background:var(--bg3)}
+.checklist-item input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+.checklist-item.checked label{text-decoration:line-through;color:var(--text2)}
+.checklist-item label{cursor:pointer;font-size:13px;flex:1}
+
+.progress-bar{height:8px;background:var(--bg3);border-radius:4px;overflow:hidden;margin:12px 0}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:4px;transition:width .3s}
+
+.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}
+.stat-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:16px;text-align:center}
+.stat-card .num{font-size:28px;font-weight:900;color:var(--accent)}
+.stat-card .lbl{font-size:12px;color:var(--text2);margin-top:4px}
+
+/* TOOLTIP */
+.tooltip{position:absolute;background:var(--bg2);border:1px solid var(--accent);border-radius:8px;
+padding:10px 14px;font-size:12px;pointer-events:none;z-index:50;max-width:220px;box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.tooltip h5{color:var(--accent);margin-bottom:4px}
+.tooltip p{color:var(--text2);line-height:1.4}
+
+/* ZOOM CONTROLS */
+.zoom-controls{position:absolute;bottom:12px;right:12px;display:flex;flex-direction:column;gap:4px;z-index:10}
+.zoom-btn{width:36px;height:36px;border:1px solid var(--border);background:var(--bg2);color:var(--text);
+border-radius:8px;cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center}
+.zoom-btn:hover{background:var(--accent);color:#000}
+
+.map-info-bar{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;
+background:var(--bg3);border-radius:8px;margin-bottom:12px;font-size:12px;color:var(--text2)}
+</style>
+</head>
+<body>
+
+<nav class="nav">
+<div class="logo">ARC<span>TRACKER</span></div>
+<button class="tab-btn active" onclick="switchTab('maps')">Maps & Routes</button>
+<button class="tab-btn" onclick="switchTab('items')">Items</button>
+<button class="tab-btn" onclick="switchTab('crafting')">Crafting</button>
+<button class="tab-btn" onclick="switchTab('traders')">Traders</button>
+<button class="tab-btn" onclick="switchTab('checklist')">Tracker</button>
+</nav>
+
+<!-- ==================== MAPS TAB ==================== -->
+<div class="panel active" id="tab-maps">
+<div class="map-selector" id="mapSelector"></div>
+<div class="map-info-bar" id="mapInfoBar"></div>
+<div class="map-container">
+<div class="map-canvas-wrap">
+<canvas class="map-canvas" id="mapCanvas"></canvas>
+<div class="zoom-controls">
+<button class="zoom-btn" onclick="zoomMap(1.2)">+</button>
+<button class="zoom-btn" onclick="zoomMap(0.8)">-</button>
+<button class="zoom-btn" onclick="resetMap()" style="font-size:12px">R</button>
+</div>
+</div>
+<div class="map-sidebar" id="mapSidebar"></div>
+</div>
+</div>
+
+<!-- ==================== ITEMS TAB ==================== -->
+<div class="panel" id="tab-items">
+<h2 style="margin-bottom:16px;color:var(--accent)">Item Database</h2>
+<input class="search-box" id="itemSearch" placeholder="Search items by name, type, or location..." oninput="filterItems()">
+<div class="stat-row" id="itemStats"></div>
+<div class="tracker-grid" id="itemGrid"></div>
+</div>
+
+<!-- ==================== CRAFTING TAB ==================== -->
+<div class="panel" id="tab-crafting">
+<h2 style="margin-bottom:16px;color:var(--accent)">Workshop & Crafting</h2>
+<input class="search-box" id="craftSearch" placeholder="Search crafting recipes..." oninput="filterCrafting()">
+<div class="map-selector" id="stationSelector"></div>
+<div class="craft-tree" id="craftGrid"></div>
+</div>
+
+<!-- ==================== TRADERS TAB ==================== -->
+<div class="panel" id="tab-traders">
+<h2 style="margin-bottom:16px;color:var(--accent3)">Speranza Traders</h2>
+<div class="trader-tabs" id="traderTabs"></div>
+<div class="trader-info" id="traderInfo"></div>
+<div style="overflow-x:auto">
+<table class="trader-table" id="traderTable"><thead><tr></tr></thead><tbody></tbody></table>
+</div>
+</div>
+
+<!-- ==================== CHECKLIST TAB ==================== -->
+<div class="panel" id="tab-checklist">
+<h2 style="margin-bottom:16px;color:var(--accent4)">Progress Tracker</h2>
+<div class="stat-row" id="checklistStats"></div>
+<input class="search-box" id="checkSearch" placeholder="Search tracked items..." oninput="filterChecklist()">
+<div class="tracker-grid" id="checklistGrid"></div>
+</div>
+
+<script>
+// ===== TAB SWITCHING =====
+function switchTab(id){
+document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+document.getElementById('tab-'+id).classList.add('active');
+document.querySelectorAll('.tab-btn').forEach(b=>{if(b.textContent.toLowerCase().includes(id.substring(0,4)))b.classList.add('active')});
+if(id==='maps')drawMap();
+}
+
+// ===== MAP DATA =====
+const COLORS={extraction:'#ef4444',loot:'#f59e0b',poi:'#3b82f6',quest:'#a78bfa',spawn:'#10b981',danger:'#f43f5e',route:'#22d3ee'};
+
+const MAPS={
+dam:{
+name:'Dam Battlegrounds',players:'32-48',size:'Large',difficulty:'Beginner-Friendly',
+desc:'The Alcantara Power Plant. Toxic waterlogged lands with excellent farming routes for batteries and gears.',
+pois:[
+{x:.15,y:.2,name:'Hydroponic Dome',type:'loot',info:'Best spot for Industrial Batteries. Security Breach container inside.'},
+{x:.5,y:.35,name:'Control Tower',type:'poi',info:'Central landmark with panoramic views. Medium loot density.'},
+{x:.55,y:.45,name:'Research & Admin Building',type:'loot',info:'High-tier loot. Blueprints in locked rooms.'},
+{x:.3,y:.6,name:'Reception Tunnels',type:'loot',info:'Underground tunnels with red lockers, blueprints, 4 locked rooms, 13 weapon cases.'},
+{x:.7,y:.55,name:'Warehouse Complex',type:'loot',info:'Connected to Reception tunnels. 4 Security Breach lockers.'},
+{x:.2,y:.3,name:'Pattern House',type:'spawn',info:'North spawn point. Run south to Hydroponic Dome.'},
+{x:.4,y:.7,name:'Power Generator Complex',type:'poi',info:'Underground start for no-key route.'},
+{x:.6,y:.65,name:'Floodgates',type:'poi',info:'2 Security Breach containers behind breach doors.'},
+{x:.8,y:.8,name:'South Swamp Extraction',type:'extraction',info:'Main extraction for Hydroponic Dome route.'},
+{x:.85,y:.3,name:'East Cargo Elevator',type:'extraction',info:'Secondary extraction point.'},
+{x:.15,y:.85,name:'West Airshaft',type:'extraction',info:'Emergency extraction.'},
+{x:.45,y:.15,name:'North Raider Hatch',type:'extraction',info:'Requires Raider Hatch Key (9000 coins from Shani).'},
+{x:.65,y:.4,name:'ARC Patrol Zone',type:'danger',info:'Heavy ARC presence. Wasps and Sentinels.'},
+{x:.35,y:.5,name:'Celeste Quest Marker',type:'quest',info:'Material collection quest for Celeste.'}
+],
+routes:[
+{name:'No-Key Safe Route (Recommended)',difficulty:'Easy',time:'8-12 min',steps:['Spawn near Pattern House (north)','Run south to Hydroponic Dome Complex','Loot Industrial Batteries and Security Breach container','Head southeast to Research & Admin Building','Loot locked rooms for blueprints','Extract at South Swamp Extraction']},
+{name:'Underground Tunnel Run',difficulty:'Medium',time:'12-18 min',steps:['Start at Power Generator Complex underground','Breach Security doors at Floodgates (2 containers)','Follow tunnels from Reception to Warehouse Complex','Loot 13 weapon cases and red lockers','Loot 4 Security Breach lockers','Extract at East Cargo Elevator']},
+{name:'Full Clear Route',difficulty:'Hard',time:'20-30 min',steps:['Spawn north, clear Pattern House','Full clear Hydroponic Dome','Move to Control Tower for overview','Clear Research & Admin Building','Underground tunnel sweep','Extract at nearest available point']}
+]},
+buried:{
+name:'Buried City',players:'32-48',size:'Large',difficulty:'PvP Heavy',
+desc:'Arid wasteland with narrow streets and empty plazas. Strong loot at Space Travel, Hospital, and Town Hall.',
+pois:[
+{x:.4,y:.25,name:'Plaza Rosa',type:'poi',info:'Central plaza. Good starting point for loot route.'},
+{x:.55,y:.2,name:'Red Tower',type:'loot',info:'Elevated position with weapon crates.'},
+{x:.35,y:.4,name:'Piazza Arbusto Pharmacy',type:'loot',info:'Medical supplies and crafting materials.'},
+{x:.6,y:.45,name:'Town Hall',type:'loot',info:'High-tier loot. Multiple locked rooms.'},
+{x:.7,y:.3,name:'Space Travel Building',type:'loot',info:'6th floor barricaded room: trinkets, attachments, materials. Breach door only.'},
+{x:.25,y:.55,name:'Hospital',type:'loot',info:'Medical supplies, rare blueprints, weapon cases.'},
+{x:.5,y:.7,name:'Residential Quarter',type:'poi',info:'Dog Collar spawns in apartments.'},
+{x:.15,y:.15,name:'Northern Metro Station',type:'extraction',info:'Primary extraction. Metro entrance required.'},
+{x:.8,y:.7,name:'Eastern Metro Station',type:'extraction',info:'Secondary extraction point.'},
+{x:.2,y:.75,name:'Southern Metro Station',type:'extraction',info:'Close to Hospital route.'},
+{x:.85,y:.15,name:'Northeast Metro Station',type:'extraction',info:'Quick exit from Space Travel.'},
+{x:.45,y:.5,name:'ARC Shredder Zone',type:'danger',info:'Shredder patrol. High PvP area.'},
+{x:.6,y:.6,name:'Tian Wen Quest',type:'quest',info:'Weapon parts collection for Tian Wen.'}
+],
+routes:[
+{name:'Plaza to Hospital Route (Recommended)',difficulty:'Medium',time:'12-18 min',steps:['Start at Plaza Rosa','Loot Red Tower for weapons','Hit Piazza Arbusto Pharmacy for meds','Clear Town Hall locked rooms','Sweep Space Travel 6th floor (breach door)','Finish at Hospital','Extract at Southern Metro Station']},
+{name:'Speed Run - Space Travel',difficulty:'Easy',time:'6-10 min',steps:['Rush to Space Travel Building','Breach 6th floor barricaded room','Grab trinkets and attachments','Extract at Northeast Metro Station']},
+{name:'Full Residential Sweep',difficulty:'Hard',time:'20-25 min',steps:['Start Plaza Rosa','Full clear Red Tower and Pharmacy','Town Hall locked rooms','Space Travel all floors','Hospital complete clear','Residential Quarter for Dog Collars','Extract at nearest Metro']}
+]},
+spaceport:{
+name:'Spaceport',players:'32-48',size:'Large',difficulty:'High-Risk High-Reward',
+desc:'Acerra Spaceport with expansive warehouses. Launch Tower event with legendary tech drops.',
+pois:[
+{x:.3,y:.3,name:'Vehicle Maintenance',type:'loot',info:'First floor red lockers and weapon crate. Breach room above.'},
+{x:.5,y:.2,name:'Launch Tower',type:'loot',info:'Event location. Legendary tech drops. Hold until the drop.'},
+{x:.4,y:.5,name:'Arrival Building',type:'loot',info:'SW roof: weapon case and med duffel.'},
+{x:.65,y:.4,name:'Container Storage',type:'loot',info:'Multiple containers. Clear if safe.'},
+{x:.55,y:.6,name:'Medical Wing',type:'loot',info:'Lockers, safes, and breachable rooms.'},
+{x:.75,y:.55,name:'Fuel Lines',type:'loot',info:'Hidden weapon case in the pipe section.'},
+{x:.4,y:.7,name:'Rope Access Towers',type:'poi',info:'Final loot stop before extraction.'},
+{x:.85,y:.25,name:'East Cargo Elevator',type:'extraction',info:'Predictable PvP bottleneck.'},
+{x:.15,y:.75,name:'South Cargo Elevator',type:'extraction',info:'Less contested extraction.'},
+{x:.9,y:.7,name:'Southeast Airshaft',type:'extraction',info:'Emergency extraction.'},
+{x:.2,y:.2,name:'North Raider Hatch',type:'extraction',info:'Requires Raider Hatch Key.'},
+{x:.6,y:.15,name:'Northwest Platform',type:'extraction',info:'Near Launch Tower.'},
+{x:.5,y:.4,name:'ARC Heavy Zone',type:'danger',info:'Sentinel and Bastion patrols.'},
+{x:.35,y:.35,name:'Apollo Quest',type:'quest',info:'Explosive component collection.'}
+],
+routes:[
+{name:'Maintenance to Medical Route (Recommended)',difficulty:'Medium',time:'15-20 min',steps:['Start at Vehicle Maintenance','Loot first floor red lockers and weapon crate','Breach the room above','Check fuel lines pipe for hidden weapon case','Climb SW roof of Arrival Building (weapon case + med duffel)','Visit Container Storage if clear','Sweep Medical Wing (lockers, safes, breachables)','Finish at Rope Access Towers','Extract at South Cargo Elevator']},
+{name:'Launch Tower Event',difficulty:'Hard',time:'20-30 min',steps:['Position near Launch Tower','Secure perimeter','Hold tower until event drop','Collect legendary tech','Fight through PvP','Extract at Northwest Platform']},
+{name:'Stealth Loot Run',difficulty:'Easy',time:'10-14 min',steps:['Enter from south','Hit Fuel Lines hidden weapon case','Medical Wing quick sweep','Rope Access Towers','Extract at South Cargo Elevator']}
+]},
+bluegate:{
+name:'Blue Gate',players:'16-24',size:'Small',difficulty:'Beginner / Late-Game Parts',
+desc:'Smallest map. Perfect for quick loot runs. Underground bunker with legendary crafting parts and power cores.',
+pois:[
+{x:.5,y:.3,name:'Warehouse Complex',type:'loot',info:'Underground parking: 40+ searchable vehicles. Best for Rusted Gears.'},
+{x:.35,y:.5,name:'Underground Bunker',type:'loot',info:'Legendary crafting parts and power cores.'},
+{x:.65,y:.45,name:'Surface Buildings',type:'loot',info:'General loot. Good for basic materials.'},
+{x:.4,y:.2,name:'North Entrance',type:'spawn',info:'Main spawn area.'},
+{x:.7,y:.7,name:'East Extraction',type:'extraction',info:'Primary extraction point.'},
+{x:.2,y:.7,name:'West Extraction',type:'extraction',info:'Secondary extraction point.'},
+{x:.5,y:.6,name:'Central ARC Zone',type:'danger',info:'Moderate ARC presence.'},
+{x:.55,y:.35,name:'Lance Quest',type:'quest',info:'Medical supply run for Lance.'}
+],
+routes:[
+{name:'Quick Gear Farm (Recommended)',difficulty:'Easy',time:'6-10 min',steps:['Enter from North Entrance','Rush to Warehouse Complex','Search underground parking (40+ vehicles)','Farm Rusted Gears','Extract at nearest point']},
+{name:'Bunker Legendary Run',difficulty:'Medium',time:'10-15 min',steps:['Enter from North','Quick sweep Surface Buildings','Descend to Underground Bunker','Loot legendary crafting parts and power cores','Extract at West Extraction']},
+{name:'Full Clear',difficulty:'Medium',time:'15-20 min',steps:['North Entrance','Surface Buildings sweep','Warehouse Complex (all vehicles)','Underground Bunker','Extract at East Extraction']}
+]},
+stella:{
+name:'Stella Montis',players:'24-32',size:'Medium',difficulty:'Endgame / CQC',
+desc:'Frozen underground research facility. Two distinct layers with rare loot. Matriarch and Shredder ARCs.',
+pois:[
+{x:.45,y:.25,name:'Assembly Workshop',type:'loot',info:'Priority target. Two rocket thrusters to breach.'},
+{x:.6,y:.35,name:'Rocket Thruster A',type:'loot',info:'Requires parkour to reach. High-tier loot.'},
+{x:.35,y:.4,name:'Rocket Thruster B',type:'loot',info:'Straightforward jump access. High-tier loot.'},
+{x:.5,y:.55,name:'Research Labs (Upper)',type:'loot',info:'Upper layer. Multiple locked rooms.'},
+{x:.4,y:.7,name:'Research Labs (Lower)',type:'loot',info:'Lower layer. Rare blueprints.'},
+{x:.7,y:.5,name:'Cold Storage',type:'poi',info:'Crafting materials and ARC components.'},
+{x:.25,y:.55,name:'West Airshaft',type:'extraction',info:'Primary extraction.'},
+{x:.75,y:.65,name:'East Elevator',type:'extraction',info:'Secondary extraction.'},
+{x:.55,y:.45,name:'Matriarch Zone',type:'danger',info:'Matriarch ARC boss. Extremely dangerous.'},
+{x:.45,y:.6,name:'Shredder Patrol',type:'danger',info:'Shredder ARCs. Close-quarters threat.'},
+{x:.3,y:.3,name:'Shani Quest',type:'quest',info:'ARC research data collection.'}
+],
+routes:[
+{name:'Assembly Workshop Rush (Recommended)',difficulty:'Hard',time:'8-15 min',steps:['Rush to Assembly Workshop','Breach Rocket Thruster B (easy jump)','Parkour to Rocket Thruster A','Loot both for highest-tier items','Extract at West Airshaft']},
+{name:'Research Lab Sweep',difficulty:'Medium',time:'15-20 min',steps:['Enter upper Research Labs','Clear locked rooms','Descend to lower Research Labs','Find rare blueprints','Cold Storage for ARC components','Extract at East Elevator']},
+{name:'Full Facility Clear',difficulty:'Very Hard',time:'25-35 min',steps:['Assembly Workshop (both thrusters)','Upper Research Labs','Lower Research Labs','Cold Storage','Avoid/fight Matriarch','Avoid/fight Shredder patrols','Extract at nearest point']}
+]}
+};
+
+// ===== ITEMS DATA =====
+const ITEMS=[
+{name:'Industrial Battery',tier:'A',category:'Material',locations:['Dam - Hydroponic Dome'],use:'Workshop upgrades, Gear Bench L3'},
+{name:'Rusted Gears',tier:'A',category:'Material',locations:['Blue Gate - Warehouse Complex (40+ vehicles)'],use:'Workshop upgrades, Gunsmith'},
+{name:'ARC Alloy',tier:'S',category:'ARC Material',locations:['All maps - ARC enemies'],use:'Station construction, advanced crafting'},
+{name:'ARC Powercell',tier:'S',category:'ARC Material',locations:['All maps - ARC enemies'],use:'Refiner L1, energy weapons'},
+{name:'ARC Motion Core',tier:'B',category:'ARC Material',locations:['All maps - ARC enemies'],use:'Refiner L2'},
+{name:'ARC Circuitry',tier:'B',category:'ARC Material',locations:['All maps - ARC enemies'],use:'Refiner L3'},
+{name:'Exodus Module',tier:'S',category:'Rare Material',locations:['Exodus caches','Spaceport'],use:'Endgame crafting, Celeste L20'},
+{name:'Magnetic Accelerator',tier:'S',category:'Rare Material',locations:['Locked rooms','Boss drops'],use:'Advanced weapon mods'},
+{name:'Metal Parts',tier:'D',category:'Basic Material',locations:['All maps - everywhere'],use:'Workbench, Gunsmith L1, Refiner L1'},
+{name:'Rubber Parts',tier:'D',category:'Basic Material',locations:['All maps - everywhere'],use:'Gunsmith L1'},
+{name:'Plastic Parts',tier:'D',category:'Basic Material',locations:['All maps - everywhere'],use:'Gear Bench L1, Utility Station L1'},
+{name:'Fabric',tier:'D',category:'Basic Material',locations:['All maps - everywhere'],use:'Gear Bench L1, Medical Lab L1'},
+{name:'Chemicals',tier:'D',category:'Basic Material',locations:['All maps - everywhere'],use:'Explosives Station L1'},
+{name:'Wires',tier:'D',category:'Basic Material',locations:['All maps - everywhere'],use:'General crafting'},
+{name:'Oil',tier:'C',category:'Basic Material',locations:['All maps - containers'],use:'Maintenance, recycling'},
+{name:'Steel Spring',tier:'C',category:'Basic Material',locations:['All maps - containers'],use:'Weapon crafting'},
+{name:'Simple Gun Parts',tier:'C',category:'Weapon Material',locations:['All maps - weapon crates'],use:'Basic weapon crafting'},
+{name:'Complex Gun Parts',tier:'A',category:'Weapon Material',locations:['Locked rooms','Celeste L20'],use:'Advanced weapon crafting'},
+{name:'Rusted Tools',tier:'B',category:'Material',locations:['Dam','Buried City - containers'],use:'Gunsmith L2'},
+{name:'Mechanical Components',tier:'B',category:'Material',locations:['All maps - tech containers'],use:'Gunsmith L2'},
+{name:'Wasp Drivers',tier:'B',category:'ARC Drop',locations:['Wasp ARC enemies'],use:'Gunsmith L2'},
+{name:'Power Cables',tier:'B',category:'Material',locations:['Dam','Spaceport - tech areas'],use:'Gear Bench L2'},
+{name:'Electrical Components',tier:'B',category:'Material',locations:['All maps - tech containers'],use:'Gear Bench L2, Utility L2'},
+{name:'Hornet Drivers',tier:'B',category:'ARC Drop',locations:['Hornet ARC enemies'],use:'Gear Bench L2'},
+{name:'Durable Cloth',tier:'B',category:'Material',locations:['Buried City - residential'],use:'Medical Lab L2'},
+{name:'Tick Pods',tier:'B',category:'ARC Drop',locations:['Tick ARC enemies'],use:'Medical Lab L2'},
+{name:'Cracked Bioscanners',tier:'B',category:'Material',locations:['All maps - medical containers'],use:'Medical Lab L2'},
+{name:'Advanced Mechanical Components',tier:'A',category:'Material',locations:['Spaceport','Stella Montis'],use:'Gunsmith L3'},
+{name:'Sentinel Firing Cores',tier:'A',category:'ARC Drop',locations:['Sentinel ARC enemies'],use:'Gunsmith L3'},
+{name:'Advanced Electrical Components',tier:'A',category:'Material',locations:['Spaceport','Stella Montis'],use:'Gear Bench L3'},
+{name:'Bastion Cells',tier:'A',category:'ARC Drop',locations:['Bastion ARC enemies'],use:'Gear Bench L3'},
+{name:'Antiseptic',tier:'B',category:'Material',locations:['Hospital areas','Medical containers'],use:'Medical Lab L3'},
+{name:'Surveyor Vaults',tier:'A',category:'ARC Drop',locations:['Surveyor ARC enemies'],use:'Medical Lab L3'},
+{name:'Rusted Shut Medical Kits',tier:'A',category:'Material',locations:['Buried City - Hospital'],use:'Medical Lab L3'},
+{name:'Synthesized Fuel',tier:'B',category:'Material',locations:['Dam','Spaceport'],use:'Explosives L2'},
+{name:'Crude Explosives',tier:'B',category:'Material',locations:['All maps - military containers'],use:'Explosives L2'},
+{name:'Pop Triggers',tier:'B',category:'ARC Drop',locations:['Pop ARC enemies'],use:'Explosives L2'},
+{name:'Laboratory Reagents',tier:'A',category:'Material',locations:['Stella Montis','Buried City'],use:'Explosives L3'},
+{name:'Explosive Compound',tier:'A',category:'Material',locations:['Spaceport','Military areas'],use:'Explosives L3'},
+{name:'Rocketeer Drivers',tier:'A',category:'ARC Drop',locations:['Rocketeer ARC enemies'],use:'Explosives L3'},
+{name:'Damaged Heat Sinks',tier:'B',category:'Material',locations:['All maps - tech containers'],use:'Utility L2'},
+{name:'Snitch Scanners',tier:'B',category:'ARC Drop',locations:['Snitch ARC enemies'],use:'Utility L2'},
+{name:'Toasters',tier:'B',category:'Material',locations:['All maps - residential'],use:'Refiner L2'},
+{name:'Fireball Burners',tier:'B',category:'ARC Drop',locations:['Fireball ARC enemies'],use:'Refiner L2'},
+{name:'Motors',tier:'A',category:'Material',locations:['Dam','Spaceport - industrial'],use:'Refiner L3'},
+{name:'Bombardier Cells',tier:'A',category:'ARC Drop',locations:['Bombardier ARC enemies'],use:'Refiner L3'},
+{name:'Dog Collar',tier:'A',category:'Trinket',locations:['Buried City - residential','Spaceport'],use:'Sell for Raider Coins'},
+{name:'Canister',tier:'C',category:'Material',locations:['All maps - containers'],use:'Fuel crafting'},
+{name:'Blueprint (Weapon)',tier:'S',category:'Blueprint',locations:['Locked rooms','Red lockers','Safe Pocket'],use:'Unlock weapon crafting recipes'},
+{name:'Blueprint (Gear)',tier:'S',category:'Blueprint',locations:['Locked rooms','Quest rewards'],use:'Unlock gear crafting recipes'},
+];
+
+// ===== CRAFTING DATA =====
+const CRAFTING=[
+{name:'Workbench',level:1,station:'Workbench (Free)',materials:[{item:'Free',qty:'Starter'}],crafts:['Basic ammo (all types)','Bandage','Flashlight']},
+{name:'Gunsmith Level 1',level:1,station:'Gunsmith',materials:[{item:'Metal Parts',qty:20},{item:'Rubber Parts',qty:30}],crafts:['Ferro (Battle Rifle)','Rattler (Assault Rifle)','Basic weapon mods']},
+{name:'Gunsmith Level 2',level:2,station:'Gunsmith',materials:[{item:'Rusted Tools',qty:3},{item:'Mechanical Components',qty:5},{item:'Wasp Drivers',qty:8}],crafts:['Bettina (Assault Rifle)','Bobcat (SMG)','Mid-tier weapon mods']},
+{name:'Gunsmith Level 3',level:3,station:'Gunsmith',materials:[{item:'Rusted Gears',qty:3},{item:'Advanced Mechanical Components',qty:5},{item:'Sentinel Firing Cores',qty:4}],crafts:['Renegade (Assault Rifle)','Jupiter (Sniper)','Legendary weapon mods']},
+{name:'Gear Bench Level 1',level:1,station:'Gear Bench',materials:[{item:'Plastic Parts',qty:25},{item:'Fabric',qty:30}],crafts:['Light Shield','Basic Augments']},
+{name:'Gear Bench Level 2',level:2,station:'Gear Bench',materials:[{item:'Power Cables',qty:3},{item:'Electrical Components',qty:5},{item:'Hornet Drivers',qty:5}],crafts:['Heavy Shield','Medium Augments']},
+{name:'Gear Bench Level 3',level:3,station:'Gear Bench',materials:[{item:'Industrial Batteries',qty:3},{item:'Advanced Electrical Components',qty:5},{item:'Bastion Cells',qty:6}],crafts:['Advanced Shield','Elite Augments']},
+{name:'Medical Lab Level 1',level:1,station:'Medical Lab',materials:[{item:'Fabric',qty:50},{item:'ARC Alloy',qty:6}],crafts:['Medkit','Basic Stims']},
+{name:'Medical Lab Level 2',level:2,station:'Medical Lab',materials:[{item:'Cracked Bioscanners',qty:2},{item:'Durable Cloth',qty:5},{item:'Tick Pods',qty:8}],crafts:['Advanced Medkit','Shield Recharger']},
+{name:'Medical Lab Level 3',level:3,station:'Medical Lab',materials:[{item:'Rusted Shut Medical Kits',qty:3},{item:'Antiseptic',qty:8},{item:'Surveyor Vaults',qty:5}],crafts:['Vita Spray (Instant Heal)','Elite Stims']},
+{name:'Explosives Station Level 1',level:1,station:'Explosives Station',materials:[{item:'Chemicals',qty:50},{item:'ARC Alloy',qty:6}],crafts:['Frag Grenade','Smoke Grenade']},
+{name:'Explosives Station Level 2',level:2,station:'Explosives Station',materials:[{item:'Synthesized Fuel',qty:3},{item:'Crude Explosives',qty:5},{item:'Pop Triggers',qty:5}],crafts:['Incendiary Grenade','Mine']},
+{name:'Explosives Station Level 3',level:3,station:'Explosives Station',materials:[{item:'Laboratory Reagents',qty:3},{item:'Explosive Compound',qty:5},{item:'Rocketeer Drivers',qty:3}],crafts:['Heavy Fuze Grenade','Advanced Mines']},
+{name:'Utility Station Level 1',level:1,station:'Utility Station',materials:[{item:'Plastic Parts',qty:50},{item:'ARC Alloy',qty:6}],crafts:['Grapple Hook','Signal Flare']},
+{name:'Utility Station Level 2',level:2,station:'Utility Station',materials:[{item:'Damaged Heat Sinks',qty:2},{item:'Electrical Components',qty:5},{item:'Snitch Scanners',qty:6}],crafts:['Lure Grenade','Scanner']},
+{name:'Utility Station Level 3',level:3,station:'Utility Station',materials:[{item:'Advanced Components',qty:5},{item:'Rare ARC Parts',qty:3}],crafts:['Photoelectric Cloak','Snap Hook']},
+{name:'Refiner Level 1',level:1,station:'Refiner',materials:[{item:'Metal Parts',qty:60},{item:'ARC Powercells',qty:5}],crafts:['Refined Metal','Basic ARC Components']},
+{name:'Refiner Level 2',level:2,station:'Refiner',materials:[{item:'Toasters',qty:3},{item:'ARC Motion Cores',qty:5},{item:'Fireball Burners',qty:8}],crafts:['Refined ARC Materials','Mid-tier Components']},
+{name:'Refiner Level 3',level:3,station:'Refiner',materials:[{item:'Motors',qty:3},{item:'ARC Circuitry',qty:10},{item:'Bombardier Cells',qty:6}],crafts:['Legendary ARC Components','Endgame Materials']},
+];
+
+// ===== WEAPONS DATA =====
+const WEAPONS=[
+{name:'Bettina',class:'Assault Rifle',ammo:'Medium',tier:'S',damage:'High',notes:'Best all-rounder. Strong armor pen. Great for PvP and PvE.'},
+{name:'Rattler',class:'Assault Rifle',ammo:'Medium',tier:'A',damage:'Medium',notes:'Starter AR. Upgradable to Renegade.'},
+{name:'Renegade',class:'Assault Rifle',ammo:'Medium',tier:'S',damage:'High',notes:'Upgraded Rattler. Best sustained DPS, smooth recoil.'},
+{name:'Ferro',class:'Battle Rifle',ammo:'Heavy',tier:'A',damage:'High',notes:'Cheap to craft (2 rubber + 5 metal). Strong armor pen.'},
+{name:'Anvil',class:'Pistol',ammo:'Heavy',tier:'S',damage:'Very High',notes:'Hand cannon. Massive damage. Tears through ARC armor.'},
+{name:'Venator',class:'Pistol',ammo:'Medium',tier:'S',damage:'High',notes:'Double-shot pistol. Dominant in PvP close range.'},
+{name:'Vulcano',class:'Shotgun',ammo:'Shotgun',tier:'S',damage:'Very High',notes:'Highest burst damage in game. Devastating CQC.'},
+{name:'Bobcat',class:'SMG',ammo:'Light',tier:'A',damage:'Medium',notes:'Top SMG for PvP. Fastest close-quarters TTK.'},
+{name:'Stitcher',class:'SMG',ammo:'Light',tier:'B',damage:'Medium',notes:'Nerfed but still usable. Increased dispersion.'},
+{name:'Osprey',class:'Sniper Rifle',ammo:'Heavy',tier:'A',damage:'Very High',notes:'Only scoped sniper. Bolt-action. Light at 7kg.'},
+{name:'Jupiter',class:'Sniper Rifle',ammo:'Heavy',tier:'A',damage:'Very High',notes:'Bolt-action precision. Chunks ARC enemies.'},
+{name:'Torrente',class:'LMG',ammo:'Heavy',tier:'B',damage:'High',notes:'Highest auto DPS on paper. Severe recoil unless crouching.'},
+{name:'Kettle',class:'SMG',ammo:'Light',tier:'B',damage:'Medium',notes:'Nerfed from 10 to 8.5 base damage.'},
+{name:'Hullcracker',class:'Launcher',ammo:'Special',tier:'A',damage:'Very High',notes:'ARC-only. Does NOT damage players.'},
+];
+
+// ===== TRADERS DATA =====
+const TRADERS={
+celeste:{name:'Celeste',role:'Crafting Materials',currency:'Assorted Seeds',
+desc:'Founded Speranza. Settlement leader and main source for crafting materials. Uses Assorted Seeds instead of Raider Coins.',
+items:[
+{name:'Metal Parts x20',price:5,currency:'Seeds',level:1},
+{name:'Rubber Parts x20',price:5,currency:'Seeds',level:1},
+{name:'Plastic Parts x20',price:5,currency:'Seeds',level:1},
+{name:'Fabric x20',price:5,currency:'Seeds',level:1},
+{name:'Chemicals x20',price:5,currency:'Seeds',level:1},
+{name:'Wires x10',price:8,currency:'Seeds',level:1},
+{name:'Mechanical Components x5',price:15,currency:'Seeds',level:7},
+{name:'Electrical Components x5',price:15,currency:'Seeds',level:7},
+{name:'Durable Cloth x5',price:15,currency:'Seeds',level:7},
+{name:'Complex Gun Parts x3',price:30,currency:'Seeds',level:20},
+{name:'Exodus Module x1',price:50,currency:'Seeds',level:20},
+]},
+tian:{name:'Tian Wen',role:'Weapons & Ammo',currency:'Raider Coins',
+desc:'Gun craftsman handling all weapon sales, ammunition, and modifications. Most extensive inventory among all traders.',
+items:[
+{name:'Light Ammo Pack',price:900,currency:'Coins',level:1},
+{name:'Medium Ammo Pack',price:900,currency:'Coins',level:1},
+{name:'Heavy Ammo Pack',price:900,currency:'Coins',level:1},
+{name:'Shotgun Ammo Pack',price:900,currency:'Coins',level:1},
+{name:'Launcher Ammo Pack',price:2700,currency:'Coins',level:7},
+{name:'Red Dot Sight',price:1920,currency:'Coins',level:1},
+{name:'Holographic Sight',price:1920,currency:'Coins',level:7},
+{name:'Extended Mag',price:1920,currency:'Coins',level:7},
+{name:'Suppressor',price:1920,currency:'Coins',level:12},
+{name:'Foregrip',price:1920,currency:'Coins',level:7},
+]},
+shani:{name:'Shani',role:'Security & Utility',currency:'Raider Coins',
+desc:'Eagle-eyed head of security. Speranza\'s ARC expert with contingency plans for contingency plans.',
+items:[
+{name:'Binoculars',price:1920,currency:'Coins',level:1},
+{name:'Raider Hatch Key',price:9000,currency:'Coins',level:12},
+{name:'Signal Flare x3',price:960,currency:'Coins',level:1},
+{name:'Map Intel',price:3000,currency:'Coins',level:7},
+]},
+lance:{name:'Lance',role:'Medical & Armor',currency:'Raider Coins',
+desc:'Eccentric android with amnesia. Offers medical supplies and armor. Provides free augments early on.',
+items:[
+{name:'Bandage x5',price:450,currency:'Coins',level:1},
+{name:'Medkit x3',price:1200,currency:'Coins',level:1},
+{name:'Stim Pack x2',price:1800,currency:'Coins',level:7},
+{name:'Light Shield',price:3600,currency:'Coins',level:1},
+{name:'Medium Shield',price:6000,currency:'Coins',level:7},
+{name:'Heavy Shield',price:12000,currency:'Coins',level:20},
+{name:'Free Augment',price:0,currency:'Free',level:1},
+]},
+apollo:{name:'Apollo',role:'Gadgets & Explosives',currency:'Raider Coins',
+desc:'Traveling mechanic. Runs football teams for kids and stocks the library. Specializes in tactical equipment.',
+items:[
+{name:'Light Stick x5',price:450,currency:'Coins',level:1},
+{name:'Frag Grenade x2',price:1200,currency:'Coins',level:7},
+{name:'Smoke Grenade x3',price:960,currency:'Coins',level:7},
+{name:'Mine x2',price:2400,currency:'Coins',level:7},
+{name:'Incendiary Grenade x2',price:1800,currency:'Coins',level:12},
+{name:'Lure Grenade x2',price:1500,currency:'Coins',level:7},
+{name:'Deadline',price:15000,currency:'Coins',level:20},
+]}
+};
+
+// ===== MAP RENDERING =====
+let currentMap='dam';
+let mapZoom=1;
+let mapOffsetX=0,mapOffsetY=0;
+let isDragging=false,dragStartX,dragStartY;
+let activeFilters=new Set(['loot','extraction','poi','quest','spawn','danger','route']);
+let hoveredPOI=null;
+
+function initMapSelector(){
+const sel=document.getElementById('mapSelector');
+sel.innerHTML='';
+Object.entries(MAPS).forEach(([key,map])=>{
+const btn=document.createElement('button');
+btn.className='map-btn'+(key===currentMap?' active':'');
+btn.textContent=map.name;
+btn.onclick=()=>{currentMap=key;initMapSelector();updateMap()};
+sel.appendChild(btn);
+});
+}
+
+function updateMap(){
+updateMapInfo();drawMap();updateSidebar();
+}
+
+function updateMapInfo(){
+const m=MAPS[currentMap];
+document.getElementById('mapInfoBar').innerHTML=
+`<span><strong>${m.name}</strong> | ${m.size} Map | ${m.players} Players | ${m.difficulty}</span>
+<span>${m.pois.length} POIs | ${m.routes.length} Routes</span>`;
+}
+
+function drawMap(){
+const canvas=document.getElementById('mapCanvas');
+const ctx=canvas.getContext('2d');
+const rect=canvas.parentElement.getBoundingClientRect();
+canvas.width=rect.width;canvas.height=rect.height;
+const w=canvas.width,h=canvas.height;
+const m=MAPS[currentMap];
+
+ctx.save();
+ctx.translate(mapOffsetX,mapOffsetY);
+ctx.scale(mapZoom,mapZoom);
+
+// Draw map background grid
+drawMapBackground(ctx,w,h,m);
+
+// Draw routes
+if(activeFilters.has('route')){
+m.routes.forEach((route,ri)=>{
+const routePois=[];
+route.steps.forEach(step=>{
+m.pois.forEach(p=>{
+if(step.toLowerCase().includes(p.name.toLowerCase().split(' ')[0])){
+routePois.push(p);
+}
+});
+});
+if(routePois.length>1){
+ctx.strokeStyle=ri===0?COLORS.route:'rgba(34,211,238,0.4)';
+ctx.lineWidth=ri===0?3:2;
+ctx.setLineDash(ri===0?[]:[8,4]);
+ctx.beginPath();
+ctx.moveTo(routePois[0].x*w,routePois[0].y*h);
+for(let i=1;i<routePois.length;i++){
+ctx.lineTo(routePois[i].x*w,routePois[i].y*h);
+}
+ctx.stroke();
+ctx.setLineDash([]);
+// Arrow heads
+for(let i=1;i<routePois.length;i++){
+const dx=routePois[i].x*w-routePois[i-1].x*w;
+const dy=routePois[i].y*h-routePois[i-1].y*h;
+const angle=Math.atan2(dy,dx);
+const mx=(routePois[i].x*w+routePois[i-1].x*w)/2;
+const my=(routePois[i].y*h+routePois[i-1].y*h)/2;
+ctx.save();ctx.translate(mx,my);ctx.rotate(angle);
+ctx.fillStyle=ctx.strokeStyle;
+ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(-4,-5);ctx.lineTo(-4,5);ctx.fill();
+ctx.restore();
+}
+}
+});
+}
+
+// Draw POIs
+m.pois.forEach(p=>{
+if(!activeFilters.has(p.type))return;
+const px=p.x*w,py=p.y*h;
+const isHovered=hoveredPOI===p;
+const r=isHovered?14:10;
+
+// Glow
+ctx.shadowColor=COLORS[p.type];ctx.shadowBlur=isHovered?20:10;
+ctx.fillStyle=COLORS[p.type];
+ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();
+ctx.shadowBlur=0;
+
+// Inner
+ctx.fillStyle=isHovered?'#fff':'rgba(0,0,0,0.4)';
+ctx.beginPath();ctx.arc(px,py,r-3,0,Math.PI*2);ctx.fill();
+
+// Icon
+ctx.fillStyle='#fff';ctx.font=`${isHovered?14:11}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';
+const icons={extraction:'\u2191',loot:'\u2605',poi:'\u25C6',quest:'!',spawn:'\u25B6',danger:'\u26A0'};
+ctx.fillText(icons[p.type]||'\u25CF',px,py);
+
+// Label
+if(mapZoom>0.8||isHovered){
+ctx.font=`${isHovered?'bold ':''}11px system-ui`;ctx.textAlign='center';
+ctx.fillStyle='rgba(0,0,0,0.7)';
+const tw=ctx.measureText(p.name).width;
+ctx.fillRect(px-tw/2-4,py-r-18,tw+8,16);
+ctx.fillStyle='#fff';ctx.fillText(p.name,px,py-r-10);
+}
+});
+
+ctx.restore();
+}
+
+function drawMapBackground(ctx,w,h,m){
+// Terrain gradient based on map
+const gradients={
+dam:['#0a2a1a','#1a3a2a','#0d2d1d'],
+buried:['#2a1a0a','#3a2a1a','#2d1d0d'],
+spaceport:['#1a1a2a','#2a2a3a','#1d1d2d'],
+bluegate:['#0a1a2a','#1a2a3a','#0d1d2d'],
+stella:['#1a2a3a','#2a3a4a','#1d2d3d']
+};
+const cols=gradients[currentMap]||gradients.dam;
+const grd=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,w*0.7);
+grd.addColorStop(0,cols[1]);grd.addColorStop(0.7,cols[0]);grd.addColorStop(1,cols[2]);
+ctx.fillStyle=grd;ctx.fillRect(0,0,w/mapZoom,h/mapZoom);
+
+// Grid
+ctx.strokeStyle='rgba(255,255,255,0.05)';ctx.lineWidth=1;
+const gs=60;
+for(let x=0;x<w/mapZoom;x+=gs){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h/mapZoom);ctx.stroke()}
+for(let y=0;y<h/mapZoom;y+=gs){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w/mapZoom,y);ctx.stroke()}
+
+// Terrain features
+ctx.globalAlpha=0.08;
+for(let i=0;i<20;i++){
+ctx.fillStyle='rgba(255,255,255,0.5)';
+ctx.beginPath();
+ctx.arc(Math.random()*w/mapZoom,Math.random()*h/mapZoom,Math.random()*80+20,0,Math.PI*2);
+ctx.fill();
+}
+ctx.globalAlpha=1;
+
+// Map border
+ctx.strokeStyle='rgba(245,158,11,0.3)';ctx.lineWidth=2;
+ctx.strokeRect(10,10,w/mapZoom-20,h/mapZoom-20);
+
+// Map name watermark
+ctx.font='bold 48px system-ui';ctx.fillStyle='rgba(255,255,255,0.03)';
+ctx.textAlign='center';ctx.textBaseline='middle';
+ctx.fillText(m.name.toUpperCase(),w/mapZoom/2,h/mapZoom/2);
+}
+
+function updateSidebar(){
+const m=MAPS[currentMap];
+const sb=document.getElementById('mapSidebar');
+let html=`<div class="legend">`;
+Object.entries({extraction:'Extraction',loot:'Loot Spot',poi:'Point of Interest',quest:'Quest',spawn:'Spawn',danger:'Danger Zone'}).forEach(([k,v])=>{
+html+=`<div class="filter-toggle ${activeFilters.has(k)?'on':''}" onclick="toggleFilter('${k}')">
+<div class="fdot" style="background:${COLORS[k]}"></div>${v}</div>`;
+});
+html+=`<div class="filter-toggle ${activeFilters.has('route')?'on':''}" onclick="toggleFilter('route')">
+<div class="fdot" style="background:${COLORS.route}"></div>Routes</div>`;
+html+=`</div>`;
+
+html+=`<h3>Points of Interest (${m.pois.length})</h3><ul class="poi-list">`;
+m.pois.forEach(p=>{
+if(!activeFilters.has(p.type))return;
+html+=`<li onmouseenter="highlightPOI(this,${m.pois.indexOf(p)})" onmouseleave="unhighlightPOI()">
+<div class="poi-dot" style="background:${COLORS[p.type]}"></div>
+<div><strong>${p.name}</strong><br><span style="font-size:11px;color:var(--text2)">${p.info}</span></div></li>`;
+});
+html+=`</ul>`;
+
+html+=`<h3 style="margin-top:20px;color:${COLORS.route}">Best Routes</h3>`;
+m.routes.forEach((r,i)=>{
+html+=`<div class="route-card" style="border-left-color:${i===0?COLORS.route:'var(--border)'}">
+<h4>${i===0?'\u2B50 ':' '}${r.name}</h4>
+<p><strong>Difficulty:</strong> ${r.difficulty} | <strong>Time:</strong> ${r.time}</p>
+<ol class="steps">`;
+r.steps.forEach(s=>html+=`<li>${s}</li>`);
+html+=`</ol></div>`;
+});
+
+sb.innerHTML=html;
+}
+
+function toggleFilter(f){
+if(activeFilters.has(f))activeFilters.delete(f);else activeFilters.add(f);
+updateMap();
+}
+
+function highlightPOI(el,idx){
+hoveredPOI=MAPS[currentMap].pois[idx];drawMap();
+}
+function unhighlightPOI(){hoveredPOI=null;drawMap()}
+
+// Canvas interaction
+const canvas=document.getElementById('mapCanvas');
+canvas.addEventListener('mousedown',e=>{isDragging=true;dragStartX=e.clientX-mapOffsetX;dragStartY=e.clientY-mapOffsetY});
+canvas.addEventListener('mousemove',e=>{
+if(isDragging){mapOffsetX=e.clientX-dragStartX;mapOffsetY=e.clientY-dragStartY;drawMap()}
+else{
+const rect=canvas.getBoundingClientRect();
+const mx=(e.clientX-rect.left-mapOffsetX)/mapZoom;
+const my=(e.clientY-rect.top-mapOffsetY)/mapZoom;
+const m=MAPS[currentMap];
+let found=null;
+m.pois.forEach(p=>{
+const dx=p.x*canvas.width-mx,dy=p.y*canvas.height-my;
+if(Math.sqrt(dx*dx+dy*dy)<15)found=p;
+});
+if(found!==hoveredPOI){hoveredPOI=found;drawMap()}
+}
+});
+canvas.addEventListener('mouseup',()=>isDragging=false);
+canvas.addEventListener('mouseleave',()=>{isDragging=false});
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoomMap(e.deltaY<0?1.1:0.9)},{passive:false});
+
+function zoomMap(factor){
+mapZoom=Math.max(0.3,Math.min(5,mapZoom*factor));drawMap();
+}
+function resetMap(){mapZoom=1;mapOffsetX=0;mapOffsetY=0;drawMap()}
+
+// ===== ITEMS TAB =====
+function renderItems(){
+const grid=document.getElementById('itemGrid');
+const stats=document.getElementById('itemStats');
+const categories={};
+ITEMS.forEach(item=>{
+if(!categories[item.category])categories[item.category]=[];
+categories[item.category].push(item);
+});
+
+stats.innerHTML=`
+<div class="stat-card"><div class="num">${ITEMS.length}</div><div class="lbl">Total Items</div></div>
+<div class="stat-card"><div class="num">${Object.keys(categories).length}</div><div class="lbl">Categories</div></div>
+<div class="stat-card"><div class="num">${ITEMS.filter(i=>i.tier==='S').length}</div><div class="lbl">S-Tier Items</div></div>
+<div class="stat-card"><div class="num">${WEAPONS.length}</div><div class="lbl">Weapons</div></div>`;
+
+let html='';
+// Weapons section
+html+=`<div class="card" id="cat-weapons" style="grid-column:1/-1">
+<h3><span class="badge badge-legendary">WEAPONS</span> All Weapons (${WEAPONS.length})</h3>
+<div style="overflow-x:auto"><table class="trader-table"><thead><tr>
+<th>Name</th><th>Class</th><th>Ammo</th><th>Tier</th><th>Damage</th><th>Notes</th></tr></thead><tbody>`;
+WEAPONS.forEach(w=>{
+const tierClass={S:'legendary',A:'epic',B:'rare',C:'uncommon',D:'common'}[w.tier]||'common';
+html+=`<tr><td><strong>${w.name}</strong></td><td>${w.class}</td><td>${w.ammo}</td>
+<td><span class="badge badge-${tierClass}">${w.tier}</span></td><td>${w.damage}</td><td style="font-size:11px">${w.notes}</td></tr>`;
+});
+html+=`</tbody></table></div></div>`;
+
+Object.entries(categories).forEach(([cat,items])=>{
+html+=`<div class="card" id="cat-${cat.replace(/\s/g,'')}"><h3>${cat} (${items.length})</h3>`;
+items.sort((a,b)=>{const o={S:0,A:1,B:2,C:3,D:4};return(o[a.tier]||5)-(o[b.tier]||5)});
+items.forEach(item=>{
+const tierClass={S:'legendary',A:'epic',B:'rare',C:'uncommon',D:'common'}[item.tier]||'common';
+html+=`<div class="item-row"><div><strong>${item.name}</strong> <span class="badge badge-${tierClass}">${item.tier}</span>
+<br><span class="loc">${item.locations.join(', ')}</span></div><div style="text-align:right;font-size:11px;color:var(--text2)">${item.use}</div></div>`;
+});
+html+=`</div>`;
+});
+grid.innerHTML=html;
+}
+
+function filterItems(){
+const q=document.getElementById('itemSearch').value.toLowerCase();
+document.querySelectorAll('#tab-items .card').forEach(card=>{
+const text=card.textContent.toLowerCase();
+card.style.display=text.includes(q)?'':'none';
+});
+}
+
+// ===== CRAFTING TAB =====
+function renderCrafting(){
+const grid=document.getElementById('craftGrid');
+const sel=document.getElementById('stationSelector');
+const stations=[...new Set(CRAFTING.map(c=>c.station.split(' ')[0]))];
+
+sel.innerHTML='<button class="map-btn active" onclick="filterStation(\'all\',this)">All Stations</button>';
+stations.forEach(s=>{
+sel.innerHTML+=`<button class="map-btn" onclick="filterStation('${s}',this)">${s}</button>`;
+});
+
+let html='';
+CRAFTING.forEach(c=>{
+html+=`<div class="craft-card" data-station="${c.station.split(' ')[0]}">
+<div class="station">${c.station} | Level ${c.level}</div>
+<h4>${c.name}</h4>
+<strong style="font-size:12px;color:var(--text2)">Materials Required:</strong>
+<ul class="mat-list">`;
+c.materials.forEach(m=>html+=`<li><span>${m.item}</span><span>${m.qty}</span></li>`);
+html+=`</ul><div style="margin-top:10px"><strong style="font-size:12px;color:var(--accent4)">Unlocks:</strong>
+<div style="font-size:12px;color:var(--text2);margin-top:4px">${c.crafts.join(' | ')}</div></div></div>`;
+});
+grid.innerHTML=html;
+}
+
+function filterStation(station,btn){
+document.querySelectorAll('#stationSelector .map-btn').forEach(b=>b.classList.remove('active'));
+btn.classList.add('active');
+document.querySelectorAll('.craft-card').forEach(card=>{
+card.style.display=(station==='all'||card.dataset.station===station)?'':'none';
+});
+}
+
+function filterCrafting(){
+const q=document.getElementById('craftSearch').value.toLowerCase();
+document.querySelectorAll('.craft-card').forEach(card=>{
+card.style.display=card.textContent.toLowerCase().includes(q)?'':'none';
+});
+}
+
+// ===== TRADERS TAB =====
+let currentTrader='celeste';
+function renderTraders(){
+const tabs=document.getElementById('traderTabs');
+tabs.innerHTML='';
+Object.entries(TRADERS).forEach(([key,t])=>{
+const btn=document.createElement('button');
+btn.className='trader-btn'+(key===currentTrader?' active':'');
+btn.textContent=t.name;
+btn.onclick=()=>{currentTrader=key;renderTraders()};
+tabs.appendChild(btn);
+});
+
+const t=TRADERS[currentTrader];
+document.getElementById('traderInfo').innerHTML=`
+<h3>${t.name} - ${t.role}</h3>
+<p>${t.desc}</p>
+<p style="margin-top:8px"><strong>Currency:</strong> <span style="color:var(--accent)">${t.currency}</span></p>`;
+
+const table=document.getElementById('traderTable');
+table.querySelector('thead tr').innerHTML='<th>Item</th><th>Price</th><th>Currency</th><th>Req. Level</th>';
+let tbody='';
+t.items.forEach(item=>{
+tbody+=`<tr><td><strong>${item.name}</strong></td><td style="color:var(--accent)">${item.price.toLocaleString()}</td>
+<td>${item.currency}</td><td>Lv. ${item.level}</td></tr>`;
+});
+table.querySelector('tbody').innerHTML=tbody;
+}
+
+// ===== CHECKLIST / TRACKER TAB =====
+function renderChecklist(){
+const grid=document.getElementById('checklistGrid');
+const saved=JSON.parse(localStorage.getItem('arcTracker')||'{}');
+
+const sections={
+'Workshop Upgrades':CRAFTING.map(c=>c.name),
+'Weapons Collected':WEAPONS.map(w=>`${w.name} (${w.class})`),
+'Items Found':ITEMS.filter(i=>i.tier==='S'||i.tier==='A').map(i=>i.name),
+'Map Routes Completed':[],
+'Trader Unlocks':[]
+};
+
+Object.values(MAPS).forEach(m=>{
+m.routes.forEach(r=>sections['Map Routes Completed'].push(`${m.name}: ${r.name}`));
+});
+Object.values(TRADERS).forEach(t=>{
+t.items.filter(i=>i.level>1).forEach(i=>sections['Trader Unlocks'].push(`${t.name}: ${i.name}`));
+});
+
+const totalItems=Object.values(sections).reduce((a,b)=>a+b.length,0);
+const checkedItems=Object.values(saved).filter(v=>v).length;
+
+document.getElementById('checklistStats').innerHTML=`
+<div class="stat-card"><div class="num">${checkedItems}</div><div class="lbl">Completed</div></div>
+<div class="stat-card"><div class="num">${totalItems}</div><div class="lbl">Total Items</div></div>
+<div class="stat-card"><div class="num">${totalItems>0?Math.round(checkedItems/totalItems*100):0}%</div><div class="lbl">Progress</div></div>
+<div class="stat-card"><div class="num">${totalItems-checkedItems}</div><div class="lbl">Remaining</div></div>`;
+
+let html='';
+Object.entries(sections).forEach(([section,items])=>{
+const sectionChecked=items.filter(i=>saved[i]).length;
+html+=`<div class="card"><h3>${section} <span style="font-size:12px;color:var(--text2)">(${sectionChecked}/${items.length})</span></h3>
+<div class="progress-bar"><div class="progress-fill" style="width:${items.length?sectionChecked/items.length*100:0}%"></div></div>`;
+items.forEach(item=>{
+const checked=saved[item]?'checked':'';
+html+=`<div class="checklist-item ${checked?'checked':''}">
+<input type="checkbox" ${checked} onchange="toggleCheck('${item.replace(/'/g,"\\'")}',this)">
+<label>${item}</label></div>`;
+});
+html+=`</div>`;
+});
+grid.innerHTML=html;
+}
+
+function toggleCheck(item,el){
+const saved=JSON.parse(localStorage.getItem('arcTracker')||'{}');
+saved[item]=el.checked;
+localStorage.setItem('arcTracker',JSON.stringify(saved));
+el.parentElement.classList.toggle('checked',el.checked);
+renderChecklist();
+}
+
+function filterChecklist(){
+const q=document.getElementById('checkSearch').value.toLowerCase();
+document.querySelectorAll('#tab-checklist .card').forEach(card=>{
+const items=card.querySelectorAll('.checklist-item');
+let anyVisible=false;
+items.forEach(item=>{
+const match=item.textContent.toLowerCase().includes(q);
+item.style.display=match?'':'none';
+if(match)anyVisible=true;
+});
+card.style.display=(anyVisible||card.querySelector('h3').textContent.toLowerCase().includes(q))?'':'none';
+});
+}
+
+// ===== INIT =====
+window.addEventListener('resize',()=>{if(document.getElementById('tab-maps').classList.contains('active'))drawMap()});
+initMapSelector();updateMap();renderItems();renderCrafting();renderTraders();renderChecklist();
+</script>
+</body>
+</html>
